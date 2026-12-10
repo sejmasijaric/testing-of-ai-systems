@@ -20,3 +20,18 @@ models
 *.npz
 *.png
 *.svg
+
+# Figures used in the README (exceptions to the rules above)
+!results/
+results/*
+!results/mutation/
+results/mutation/*
+!results/mutation/digit_9_index_0_mutation_steps.png
+!results/random_generator/
+results/random_generator/*
+!results/random_generator/max_mutations_50.png
+!results/random_generator/max_mutations_200.png
+
+# Personal notes
+PROJECT_GUIDE.md
+CURRENT_STATE.md

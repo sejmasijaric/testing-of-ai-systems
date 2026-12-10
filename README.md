@@ -46,9 +46,115 @@ The classifier uses normalized images (mean `0.1307`, standard deviation `0.3081
 The VAE uses images with pixel values in `[0, 1]` (not normalized).
 The functions in `tig/utils/torch_utils.py` convert the images between the two formats.
 
-# 3. Run the demo
+# 3. Run the project
 
-*Replace this part with instructions on how to run the code. Structure the sections according to the macro-requirements.*
+The sections follow the macro-requirements of the project.
+
+## 3.1 Seed pool
+
+The command `python main.py` (see section 3.4) builds the seed pool first and shows these counts.
+
+Selected class: `9`.
+
+| Step | Images |
+|---|---|
+| Test images with label `9` | 1009 |
+| Natural failures | 31 |
+| Conversion failures | 9 (0.92% of the 978 correctly classified images) |
+| Seeds | 969 |
+
+## 3.2 Mutation
+
+`Individual.mutate` (`tig/representation/individual.py`) changes the svg representation, not the pixels.
+It copies the svg, so the parent individual does not change.
+It selects one random point of the path (a control point or the end point of a Bézier curve, or the end point of a line) and moves it along x or y.
+The offset is uniform in `[-MUTATION_EXTENT, +MUTATION_EXTENT]` (default `1.0` pixel), and the point stays inside the 28x28 image.
+Thus, one mutation gives a small and smooth change of the stroke.
+The global random generator selects the point, the axis, and the offset, so the same random seed gives the same mutation.
+
+The figure shows the first test image with label `9` (random seed `0`): the original image, the converted image (png-svg-png), and the image after 1, 5, 10, 25, and 50 successive mutations.
+"px changed" counts the pixels that differ from the converted image by more than `0.05`.
+The classifier still predicts `9` after 50 mutations.
+
+![Mutation steps](results/mutation/digit_9_index_0_mutation_steps.png)
+
+## 3.3 Fitness
+
+`ModelConfidenceFitness.get_fitness` (`tig/generation/model_confidence_fitness.py`) runs the classifier once on the image and computes:
+
+```
+fitness = p[reference_class] - max_{i != reference_class} p[i]
+```
+
+where `p` are the softmax probabilities of the classifier.
+A positive fitness means the model predicts the reference class.
+A negative fitness means a misclassification.
+The value is continuous, so it decreases as the confidence in the reference class drops and another class gains confidence.
+The generators minimize it, which moves the image towards the decision boundary and over it.
+This is the fitness of Maryam et al. (ICST 2025).
+We also considered the SINVAD fitness (Kang et al., 2024), i.e., the distance from the seed in the latent space of a VAE.
+We did not choose it because our individuals are svg representations and not latent vectors, and because its value is constant until the prediction changes, so it does not guide hill climbing.
+
+## 3.4 Random generator
+
+`ImageGenerator.select_seeds` selects `num_seeds_to_select` different seeds at random with the global random generator, so all generators start from the same seeds.
+
+`RandomImageGenerator.generate` (`tig/generation/random_image_generator.py`) does these steps until the budget (number of fitness evaluations) ends:
+
+1. It selects one of the selected seeds at random.
+2. It applies a random number of mutations, from 1 to `max_num_of_mutations_per_seed`, to the seed.
+3. It evaluates the mutated image once. If the prediction is not the reference class, it keeps the image as a misclassification.
+
+Each step starts again from the seed, and the fitness never decides the next step (unguided search).
+The seeds are not evaluated, because the seed pool guarantees that the model classifies them correctly.
+
+Results with random seed `0`, budget `200`, and `20` selected seeds (top row: seed, bottom row: misclassification):
+
+| Max mutations per step | Misclassifications | Seeds (predicted class) |
+|---|---|---|
+| 50 | 2 | 932 (8) twice |
+| 200 | 10 | 932 (8) 4 times, 681 (7) twice, 558 (3), 458 (7), 685 (7), 880 (7) |
+
+![Random generator, max 50 mutations](results/random_generator/max_mutations_50.png)
+
+![Random generator, max 200 mutations](results/random_generator/max_mutations_200.png)
+
+With 50 mutations, the misclassifications come from seed 932, which already looks like an 8.
+With 200 mutations, the generator finds more misclassifications from more seeds, but some images (e.g., from seeds 458 and 681) are distorted and may not be valid.
+Two runs with the same random seed give the same misclassifications.
+
+### Run the random generator
+
+```bash
+python main.py
+```
+
+The command builds the seed pool of class `9`, runs the random generator, and shows the number of misclassifications.
+It saves these files in the directory `results/main/random_seed_0`:
+
+- `misclassification_<n>_seed_<seed>_predicted_<class>.png`: the seed and the misclassification side by side, with the expected and the predicted class.
+- `misclassification_<n>_seed_<seed>_predicted_<class>.svg`: the svg representation of the misclassification.
+- `results.json`: the configuration, the seed pool counts, the selected seeds, and the seed, predicted class, and fitness of each misclassification.
+
+The default configuration is: budget `500`, `20` seeds, at most `50` mutations per step, random seed `0`.
+To change it, use `--budget`, `--num-seeds`, `--max-mutations`, `--random-seed`, and `--digit`.
+To see all the options, use `python main.py --help`.
+
+We chose the defaults from these runs (number of misclassifications for random seeds `0` to `4`):
+
+| Budget | Max mutations | Misclassifications |
+|---|---|---|
+| 200 | 50 | 2, 0, 0, 2, 1 |
+| 500 | 50 | 5, 8, 3, 5, 5 |
+| 500 | 100 | 9, 11, 12, 11, 9 |
+| 1000 | 50 | 8, 12, 4, 7, 11 |
+| 1000 | 100 | 22, 18, 25, 26, 26 |
+
+A budget of `200` does not always find a misclassification.
+A budget of `500` with at most `50` mutations finds at least one misclassification with every random seed, and the mutations stay small, so the misclassifications are more likely to be valid.
+With the default configuration, the command finds 5 misclassifications, all from seed 932 (predicted `8`).
+
+## 3.5 Demo of the conversion png-svg-png
 
 The script `main_demo.py` shows some examples on how to use the code.
 It does these steps for one image of the MNIST test set:

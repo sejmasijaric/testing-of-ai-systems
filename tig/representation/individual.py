@@ -1,6 +1,8 @@
+import copy
+
 import matplotlib.pyplot as plt
 import numpy as np
-from svgelements import SVG
+from svgelements import SVG, CubicBezier, Line, Path
 from torch import Tensor
 
 from tig.representation.rasterization import rasterize
@@ -32,6 +34,10 @@ class _IdCounter:
 
 
 class Individual:
+    # Maximum offset (in pixels) of a mutated point
+    MUTATION_EXTENT: float = 1.0
+    # Width and height of the image: mutated points stay inside the image
+    CANVAS_SIZE: int = 28
 
     def __init__(
         self,
@@ -60,7 +66,34 @@ class Individual:
         Returns:
             Individual: Mutated individual.
         """
-        raise NotImplementedError()
+        # Copy the svg object: the parent individual must not change
+        svg_object = copy.deepcopy(self.svg_object)
+
+        # Mutable points: the control points and the end points of the curves
+        points = []
+        for path in svg_object.elements():
+            if not isinstance(path, Path):
+                continue
+            for segment in path:
+                if isinstance(segment, CubicBezier):
+                    points.extend([segment.control1, segment.control2, segment.end])
+                elif isinstance(segment, Line):
+                    points.append(segment.end)
+
+        # Move one random point along x or y by a uniform offset
+        rnd_state = self.random_generator.rnd_state
+        point = points[rnd_state.randint(len(points))]
+        offset = rnd_state.uniform(-self.MUTATION_EXTENT, self.MUTATION_EXTENT)
+        if rnd_state.randint(2) == 0:
+            point.x = float(np.clip(point.x + offset, 0, self.CANVAS_SIZE))
+        else:
+            point.y = float(np.clip(point.y + offset, 0, self.CANVAS_SIZE))
+
+        return Individual(
+            tensor_image=self.tensor_image,
+            svg_object=svg_object,
+            seed_idx=self.seed_idx,
+        )
 
     def get_boldness_feature_value(self, threshold: float) -> int:
         """

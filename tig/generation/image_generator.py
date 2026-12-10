@@ -32,7 +32,12 @@ class ImageGenerator(ABC):
         Returns:
             list[int]: Indices (in self.tensor_image_seeds) of the selected seeds.
         """
-        raise NotImplementedError()
+        # The global random generator: the same random seed selects the same seeds,
+        # thus all the generators start from the same seeds
+        indices = self.random_generator.rnd_state.choice(
+            len(self.tensor_image_seeds), size=self.num_seeds_to_select, replace=False
+        )
+        return [int(index) for index in indices]
 
     @abstractmethod
     def generate(self, num_fitness_evaluations: int) -> list[Individual]:
