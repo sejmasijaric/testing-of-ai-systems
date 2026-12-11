@@ -104,7 +104,8 @@ class Individual:
         Returns:
             int: The boldness feature value.
         """
-        raise NotImplementedError()
+        array_image, _ = self.get_image_array_and_tensor_representation()
+        return int((array_image >= threshold).sum())
 
     def get_orientation_feature_value(self, threshold: float) -> int:
         """
@@ -114,8 +115,19 @@ class Individual:
             threshold (float): The threshold to consider a pixel as part of the digit.
         Returns:
             int: The orientation feature value.
+        The angle comes from the regression line x = slope * y + intercept of the
+        digit pixels (x to the right, y upwards): angle = arctan(slope). It is in
+        (-90, 90): negative if the top of the digit leans to the left, positive if
+        it leans to the right, 0 if the digit is upright.
         """
-        raise NotImplementedError()
+        array_image, _ = self.get_image_array_and_tensor_representation()
+        rows, columns = np.nonzero(array_image >= threshold)
+        # The regression needs pixels on at least two rows
+        if len(np.unique(rows)) < 2:
+            return 0
+        # The rows of the image go downwards: y = -row goes upwards
+        slope, _ = np.polyfit(-rows.astype(float), columns.astype(float), deg=1)
+        return int(round(np.degrees(np.arctan(slope))))
 
     def get_fitness(self) -> float:
         assert self.fitness_value is not None, f"Individual {self.id} is not evaluated"

@@ -62,6 +62,11 @@ Selected class: `9`.
 | Natural failures | 31 |
 | Conversion failures | 9 (0.92% of the 978 correctly classified images) |
 | Seeds | 969 |
+| Valid seeds (see section 3.8) | 914 |
+
+The generators start only from the valid seeds, i.e., the seeds that the validity oracle (section 3.8) considers valid.
+A misclassification from an invalid seed is almost always invalid.
+This filter does not count towards the budget, as the other filters.
 
 ## 3.2 Mutation
 
@@ -97,7 +102,7 @@ We did not choose it because our individuals are svg representations and not lat
 
 ## 3.4 Random generator
 
-`ImageGenerator.select_seeds` selects `num_seeds_to_select` different seeds at random with the global random generator, so all generators start from the same seeds.
+`ImageGenerator.select_seeds` selects `num_seeds_to_select` different seeds (from the valid seeds) at random with the global random generator, so all generators start from the same seeds.
 
 `RandomImageGenerator.generate` (`tig/generation/random_image_generator.py`) keeps a current image for each selected seed (at the start, the seed itself).
 Until the budget (number of fitness evaluations) ends, it does these steps:
@@ -116,7 +121,7 @@ Each mutation costs one fitness evaluation, as in hill climbing.
 Thus, the only difference between the two generators is that hill climbing uses the fitness to keep or discard each mutation.
 A first version applied up to 50 mutations before each evaluation: it got 50 mutations for one evaluation, and it found more misclassifications than hill climbing only because of this.
 
-Misclassifications with the default configuration (random seed `0`), top row: seed, bottom row: misclassification:
+Misclassifications with the default configuration (random seed `0`), top row: seed, bottom row: misclassification (validity in section 3.8):
 
 ![Random generator, random seed 0](results/random_generator/random_seed_0.png)
 
@@ -136,11 +141,12 @@ The generator keeps only the mutations that lower the fitness, so the image move
 It stops at the first misclassification, so the image stays close to the decision boundary and is more likely to be valid.
 Going to the next seed after a misclassification or a local optimum explores more seeds, so the misclassifications are more diverse.
 
-Misclassifications with the default configuration (random seed `0`), top row: seed, bottom row: misclassification:
+Misclassifications with the default configuration (random seed `0`), top row: seed, bottom row: misclassification (validity in section 3.8):
 
 ![Hill climbing, random seed 0](results/hill_climbing/random_seed_0.png)
 
-All the 13 misclassifications come from different seeds, and most of them still look like a `9`.
+The generator finds 21 misclassifications from 14 seeds.
+After the 20 seeds, there is budget left, so it starts again from the first seed: thus, some seeds give two misclassifications.
 
 ## 3.6 Run the generators
 
@@ -149,30 +155,84 @@ python main.py --generator random
 python main.py --generator hill
 ```
 
-The command builds the seed pool of class `9`, runs the generator, and shows the number of misclassifications.
+The command builds the seed pool of class `9` and the validity oracle, runs the generator, and shows the number of misclassifications, the coverage, and the number of valid misclassifications.
 It saves these files in the directory `results/main/<generator>/random_seed_0`:
 
-- `misclassification_<n>_seed_<seed>_predicted_<class>.png`: the seed and the misclassification side by side, with the expected and the predicted class.
+- `misclassification_<n>_seed_<seed>_predicted_<class>.png`: the seed and the misclassification side by side, with the expected and the predicted class, and the validity.
 - `misclassification_<n>_seed_<seed>_predicted_<class>.svg`: the svg representation of the misclassification.
-- `results.json`: the configuration, the seed pool counts, the selected seeds, and the seed, predicted class, and fitness of each misclassification.
+- `feature_map.png`: the feature map of the misclassifications (see section 3.7).
+- `results.json`: the configuration, the seed pool counts, the validity threshold, the selected seeds, the coverage, the number of valid misclassifications, and the seed, predicted class, fitness, features, cell, reconstruction error, and validity of each misclassification.
 
-The default configuration is: budget `1000`, `20` seeds, at most `50` mutations from a seed, `5` neighbors (hill climbing), mutation extent `2.0` pixels, random seed `0`.
+The default configuration is: budget `2000`, `20` seeds, at most `20` mutations from a seed, `5` neighbors (hill climbing), mutation extent `2.0` pixels, random seed `0`.
 To change it, use `--budget`, `--num-seeds`, `--max-mutations`, `--num-neighbors`, `--random-seed`, and `--digit`.
 To see all the options, use `python main.py --help`.
 Two runs with the same configuration and random seed give the same misclassifications.
 
-Number of misclassifications with the default configuration, for random seeds `0` to `4`:
+Results with the default configuration, for random seeds `0` to `4`:
 
-| Generator | Misclassifications | Average |
-|---|---|---|
-| Random | 2, 2, 5, 4, 5 | 3.6 |
-| Hill climbing | 13, 7, 7, 12, 10 | 9.8 |
+| Generator | Misclassifications | Average | Coverage (%) | Average (%) | Valid |
+|---|---|---|---|---|---|
+| Random | 8, 6, 6, 1, 4 | 5.0 | 4.13, 1.65, 4.96, 0.83, 3.31 | 2.98 | 8/8, 6/6, 5/6, 1/1, 3/4 |
+| Hill climbing | 21, 22, 19, 15, 20 | 19.4 | 15.70, 14.05, 10.74, 9.92, 13.22 | 12.73 | 17/21, 16/22, 12/19, 11/15, 15/20 |
 
-We chose the defaults from these runs (budget `500` and `1000`, mutation extent `1.0` and `2.0` pixels).
-With a mutation extent of `1.0` pixel, the random generator often finds no misclassification (e.g., 0, 0, 0, 0, 1 with budget `500`).
-With `2.0` pixels and budget `1000`, both generators find at least one misclassification with every random seed, and hill climbing finds more.
+We chose the defaults with these runs:
 
-## 3.7 Demo of the conversion png-svg-png
+- With a mutation extent of `1.0` pixel, the random generator often finds no misclassification (e.g., 0, 0, 0, 0, 1 with budget `500`).
+- With `2.0` pixels, at most `50` mutations, and budget `1000`, hill climbing finds more misclassifications than random, but some runs have only 50% or less valid misclassifications (e.g., 3/7).
+  At most `20` mutations keep the images closer to the seeds, and starting only from valid seeds removes the misclassifications of invalid seeds.
+- With budget `1000`, the random generator finds only 0 to 4 misclassifications per run, so one invalid misclassification can make half of a run invalid.
+  Budget `2000` gives more misclassifications per run.
+
+## 3.7 Diversity: feature map
+
+The feature map has two features, computed on the converted image (svg representation) with a pixel threshold of `0.5`:
+
+- Boldness (`Individual.get_boldness_feature_value`): the number of pixels greater than or equal to the threshold.
+- Orientation (`Individual.get_orientation_feature_value`): the angle of the digit from the vertical, in degrees.
+  It is the angle of the regression line `x = slope * y + intercept` of the digit pixels, i.e., `arctan(slope)`.
+  It is negative if the top of the digit leans to the left and positive if it leans to the right.
+  We first used the main axis of the pixels (principal component), but it gives an almost horizontal axis for 9s with a wide loop, i.e., angles near ±80 degrees for digits that do not lean.
+
+`FeatureMap` (`tig/evaluation/feature_map.py`) computes the ranges and the number of cells from the 914 valid seeds (calibration inputs), converted as the generated images:
+
+- The range of each feature goes from its minimum to its maximum value on the seeds: boldness from 30 to 186 pixels, orientation from -34 to 31 degrees.
+  A misclassification outside the range goes in the first or in the last cell.
+- The number of cells of each feature follows the Sturges rule, `ceil(log2(N)) + 1`, i.e., 11 cells for 914 seeds, thus 11x11 = 121 cells.
+  The Freedman-Diaconis rule gives about 29x22 = 638 cells: with 5 to 20 misclassifications per run, almost all the cells would stay empty.
+
+Only the misclassifications go in the map.
+The coverage is the number of cells with at least one misclassification, divided by the number of cells.
+`python main.py` shows the coverage and saves the feature map (section 3.6).
+
+The coverage of the default configuration is in section 3.6.
+Hill climbing has a higher coverage in every run, because it finds more misclassifications and from more seeds.
+
+<p>
+  <img src="results/feature_map/random_random_seed_0.png" alt="Feature map, random, random seed 0" width="49%">
+  <img src="results/feature_map/hill_random_seed_0.png" alt="Feature map, hill climbing, random seed 0" width="49%">
+</p>
+
+## 3.8 Validity
+
+`tig/evaluation/validity.py` uses the VAE `models/vae_mnist.pt`: the VAE reconstructs a realistic digit well, so a high reconstruction error means an invalid input.
+
+- `compute_reconstruction_errors`: the reconstruction error is the mean squared error between the image (pixel values in `[0, 1]`) and its reconstruction.
+  The reconstruction decodes the mean of the latent distribution, without sampling, so the same image always has the same error.
+- `get_validator`: it fits a gamma distribution (location fixed to `0`, because the errors are positive) to the reconstruction errors of the calibration images.
+  The threshold is the 95% quantile of the fitted distribution: 95% of the probability mass is below it.
+- `Validator.is_valid`: a misclassification is valid if its reconstruction error is less than the threshold.
+
+The calibration images are the 5949 training images with label `9`, converted (png-svg-png) as the generated images.
+They do not overlap with the seeds (test images), and the conversion makes them comparable with the generated images, which are converted svg representations.
+The threshold is `0.01224`, and 93.6% of the calibration images are below it.
+`main.py` computes the threshold before running the generator, and the threshold is the same in every run.
+Only the misclassifications are evaluated.
+
+With the default configuration, all the runs for random seeds `0` to `4` have more than 50% valid misclassifications (see section 3.6): from 75% to 100% for random, and from 63% to 81% for hill climbing.
+Hill climbing has a lower valid rate, because it moves each image until the model changes its prediction.
+The figures in sections 3.4 and 3.5 show the invalid misclassifications in red.
+
+## 3.9 Demo of the conversion png-svg-png
 
 The script `main_demo.py` shows some examples on how to use the code.
 It does these steps for one image of the MNIST test set:

@@ -1,8 +1,10 @@
 import numpy as np
 import torch
+from scipy import stats
 
 from networks.vae import ConvVAE
 from tig.representation.individual import Individual
+from tig.utils.torch_utils import array_image_to_tensor_image
 
 
 class Validator:
@@ -30,7 +32,12 @@ class Validator:
         Returns:
             float: Reconstruction error of the image of the individual.
         """
-        raise NotImplementedError()
+        # The VAE uses images with pixel values in [0, 1] (not normalized)
+        array_image, _ = individual.get_image_array_and_tensor_representation()
+        tensor_image = array_image_to_tensor_image(array_image=array_image, normalize=False)
+        return float(
+            compute_reconstruction_errors(vae_model=self.vae_model, tensor_images=tensor_image)[0]
+        )
 
     def is_valid(self, individual: Individual) -> bool:
         """
@@ -40,7 +47,7 @@ class Validator:
         Returns:
             bool: True if the reconstruction error is less than the threshold.
         """
-        raise NotImplementedError()
+        return self.get_reconstruction_error(individual) < self.reconstruction_threshold
 
 
 def compute_reconstruction_errors(
@@ -55,8 +62,21 @@ def compute_reconstruction_errors(
         batch_size (int): Number of images that the VAE processes at the same time.
     Returns:
         np.ndarray: Reconstruction error of each image, with shape (N,).
+    The reconstruction error is the mean squared error between the image and its
+    reconstruction. The reconstruction decodes the mean of the latent distribution
+    (no sampling), so the same image always has the same reconstruction error.
     """
-    raise NotImplementedError()
+    vae_model.eval()
+    device = next(vae_model.parameters()).device
+    errors = []
+    with torch.no_grad():
+        for start in range(0, len(tensor_images), batch_size):
+            batch = tensor_images[start : start + batch_size].to(device)
+            # The encoder gives the mean and the log variance: decode the mean
+            mu, _ = vae_model.encoder(batch)
+            reconstructed_batch = vae_model.decoder(mu)
+            errors.append(((reconstructed_batch - batch) ** 2).mean(dim=(1, 2, 3)).cpu())
+    return torch.cat(errors).numpy()
 
 
 def get_validator(
@@ -73,6 +93,13 @@ def get_validator(
         validity_confidence (float): Confidence that sets the threshold.
     Returns:
         Validator: Validity oracle.
+    The threshold is the validity_confidence quantile of the fitted gamma
+    distribution (e.g., 0.95: 95% of the probability mass is below the threshold).
+    The location of the distribution is fixed to 0, because the reconstruction
+    errors are positive.
     """
-    raise NotImplementedError()
+    errors = compute_reconstruction_errors(vae_model=vae_model, tensor_images=tensor_images)
+    shape, location, scale = stats.gamma.fit(errors, floc=0)
+    threshold = float(stats.gamma.ppf(validity_confidence, shape, loc=location, scale=scale))
+    return Validator(vae_model=vae_model, reconstruction_threshold=threshold)
 

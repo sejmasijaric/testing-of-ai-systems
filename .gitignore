@@ -33,6 +33,10 @@ results/random_generator/*
 !results/hill_climbing/
 results/hill_climbing/*
 !results/hill_climbing/random_seed_0.png
+!results/feature_map/
+results/feature_map/*
+!results/feature_map/random_random_seed_0.png
+!results/feature_map/hill_random_seed_0.png
 
 # Personal notes
 PROJECT_GUIDE.md
