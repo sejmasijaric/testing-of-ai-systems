@@ -232,7 +232,41 @@ With the default configuration, all the runs for random seeds `0` to `4` have mo
 Hill climbing has a lower valid rate, because it moves each image until the model changes its prediction.
 The figures in sections 3.4 and 3.5 show the invalid misclassifications in red.
 
-## 3.9 Demo of the conversion png-svg-png
+## 3.9 Comparison: random vs hill climbing
+
+```bash
+python compare.py
+```
+
+The command runs both generators `--num-runs` times (default `10`).
+For each run, it chooses a random seed at random and records it; both generators use the random seed of the run, so they select the same seeds.
+Both generators use the same classifier, class, valid seeds, budget (`2000`), number of selected seeds (`20`), and mutation settings (mutation extent `2.0` pixels, at most `20` mutations from a seed).
+The validity threshold and the cells of the feature map are computed once, before the runs, and are the same for every run.
+The command shows each run, the averages, a Mann-Whitney U test (hill climbing greater than random), and whether each requirement holds.
+It saves `compare_results.json` (configuration, random seeds, results of each run) and `comparison.png` in the directory `results/compare`.
+To repeat an experiment, use `--random-seeds` with the recorded random seeds.
+
+Results of 10 runs with the random seeds 870490424, 1698706028, 417100861, 879272143, 2093782955, 561651197, 1025873263, 672903839, 2066089343, 1539679090
+(`python compare.py --random-seeds 870490424 1698706028 417100861 879272143 2093782955 561651197 1025873263 672903839 2066089343 1539679090`):
+
+| Generator | Misclassifications (mean ± std) | Coverage (mean ± std) | Valid rate (mean, min over the runs) |
+|---|---|---|---|
+| Random | 6.2 ± 4.7 | 3.88% ± 2.22% | 95%, 80% |
+| Hill climbing | 17.9 ± 2.6 | 12.23% ± 1.60% | 75%, 67% |
+
+![Comparison of the generators](results/compare/comparison.png)
+
+All the requirements hold:
+
+- Hill climbing has a higher average number of misclassifications (17.9 vs 6.2, Mann-Whitney U p = 0.0002) and a higher average coverage (12.23% vs 3.88%, p = 0.0001).
+- Each run of each generator has more than 50% valid misclassifications (minimum 80% for random and 67% for hill climbing).
+- Each generator finds on average more than 1 misclassification.
+
+Hill climbing finds more misclassifications because it keeps only the mutations that lower the fitness, so each image moves towards the decision boundary.
+Its misclassifications are more diverse because they come from more seeds.
+Random has a higher valid rate: it finds misclassifications mostly from seeds close to the decision boundary, which need few changes, while hill climbing changes each image until the prediction changes.
+
+## 3.10 Demo of the conversion png-svg-png
 
 The script `main_demo.py` shows some examples on how to use the code.
 It does these steps for one image of the MNIST test set:
@@ -286,6 +320,16 @@ Each subdirectory agrees with a part of the requirements:
 | `tig/generation` | Fitness functions and image generators (random and hill climbing). |
 | `tig/evaluation` | Diversity (feature map) and validity (VAE) of the misclassifications. |
 | `tig/utils` | Conversion of tensors and arrays, datasets, and random generators. |
+| `tig/experiment.py` | Steps shared by `main.py` and `compare.py`: seed pool, validity oracle, valid seeds, generators, evaluation of a run. |
+
+The scripts in the project folder:
+
+| Script | Contents |
+|---|---|
+| `main.py` | One run of a generator: seed pool, generation, diversity, validity, plots (section 3.6). |
+| `compare.py` | Comparison of the generators over several runs (section 3.9). |
+| `make_figures.py` | Figures of the README (sections 3.2 to 3.7). |
+| `main_demo.py` | Demo of the conversion png-svg-png (section 3.10). |
 
 The functions and the methods that you must implement raise `NotImplementedError`.
 Their docstrings tell what they should do.

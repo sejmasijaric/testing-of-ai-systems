@@ -3,6 +3,7 @@ Steps shared by main.py and compare.py: the seed pool, the validity oracle,
 the generators, and the evaluation of one run.
 """
 
+import copy
 from dataclasses import dataclass
 
 import torch
@@ -78,14 +79,15 @@ class Setup:
         validator (Validator): Validity oracle (threshold fixed before any run).
         tensor_image_seeds (torch.Tensor): Valid seeds, shape (N, 1, 1, 28, 28).
         seed_pool_indices (list[int]): Index in the seed pool of each valid seed.
-        feature_map_calibration (torch.Tensor): Images that set the feature map ranges.
+        empty_feature_map (FeatureMap): Feature map without individuals; its ranges and
+            cells come from the valid seeds. Each run fills a copy of it.
     """
 
     seed_pool_statistics: SeedPoolStatistics
     validator: Validator
     tensor_image_seeds: torch.Tensor
     seed_pool_indices: list[int]
-    feature_map_calibration: torch.Tensor
+    empty_feature_map: FeatureMap
 
 
 def make_setup(model: nn.Module, vae_model: ConvVAE, reference_class: int) -> Setup:
@@ -116,7 +118,8 @@ def make_setup(model: nn.Module, vae_model: ConvVAE, reference_class: int) -> Se
         validator=validator,
         tensor_image_seeds=valid_seeds,
         seed_pool_indices=valid_indices,
-        feature_map_calibration=valid_seeds,
+        # The ranges and the cells are the same in every run
+        empty_feature_map=FeatureMap(tensor_images=valid_seeds),
     )
 
 
@@ -196,7 +199,7 @@ def evaluate_run(setup: Setup, misclassifications: list[Individual]) -> RunEvalu
     Returns:
         RunEvaluation: Feature map and validity of each misclassification.
     """
-    feature_map = FeatureMap(tensor_images=setup.feature_map_calibration)
+    feature_map = copy.deepcopy(setup.empty_feature_map)
     feature_map.fill_map(misclassified_individuals=misclassifications)
     reconstruction_errors = [
         setup.validator.get_reconstruction_error(individual)

@@ -37,6 +37,9 @@ results/hill_climbing/*
 results/feature_map/*
 !results/feature_map/random_random_seed_0.png
 !results/feature_map/hill_random_seed_0.png
+!results/compare/
+results/compare/*
+!results/compare/comparison.png
 
 # Personal notes
 PROJECT_GUIDE.md
