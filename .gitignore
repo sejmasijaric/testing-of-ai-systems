@@ -29,8 +29,10 @@ results/mutation/*
 !results/mutation/digit_9_index_0_mutation_steps.png
 !results/random_generator/
 results/random_generator/*
-!results/random_generator/max_mutations_50.png
-!results/random_generator/max_mutations_200.png
+!results/random_generator/random_seed_0.png
+!results/hill_climbing/
+results/hill_climbing/*
+!results/hill_climbing/random_seed_0.png
 
 # Personal notes
 PROJECT_GUIDE.md

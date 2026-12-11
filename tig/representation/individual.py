@@ -35,7 +35,7 @@ class _IdCounter:
 
 class Individual:
     # Maximum offset (in pixels) of a mutated point
-    MUTATION_EXTENT: float = 1.0
+    MUTATION_EXTENT: float = 2.0
     # Width and height of the image: mutated points stay inside the image
     CANVAS_SIZE: int = 28
 

@@ -6,6 +6,7 @@ import matplotlib.pyplot as plt
 
 from networks.classifier import load_model
 from tig.generation.model_confidence_fitness import ModelConfidenceFitness
+from tig.generation.one_plus_one_image_generator import OnePlusOneImageGenerator
 from tig.generation.random_image_generator import RandomImageGenerator
 from tig.representation.individual import Individual
 from tig.seeds.seed_pool import build_seed_pool
@@ -45,15 +46,22 @@ def plot_misclassification(
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Build the seed pool of a class, run the random test generator, and save the misclassifications"
+        description="Build the seed pool of a class, run a test generator (random or hill climbing), and save the misclassifications"
     )
     parser.add_argument(
         "--digit", type=int, default=9, help="Selected class (from 0 to 9)"
     )
     parser.add_argument(
+        "--generator",
+        type=str,
+        choices=["random", "hill"],
+        default="random",
+        help="Test generator: random or hill climbing (1+1)",
+    )
+    parser.add_argument(
         "--budget",
         type=int,
-        default=500,
+        default=1000,
         help="Number of fitness evaluations (model executions)",
     )
     parser.add_argument(
@@ -66,7 +74,13 @@ def main():
         "--max-mutations",
         type=int,
         default=50,
-        help="Maximum number of mutations of a seed in one step",
+        help="Maximum number of mutations from a seed before the generator restarts from it",
+    )
+    parser.add_argument(
+        "--num-neighbors",
+        type=int,
+        default=5,
+        help="Number of neighbors of each hill climbing step (only for --generator hill)",
     )
     parser.add_argument("--random-seed", type=int, default=0, help="Random seed")
     parser.add_argument(
@@ -89,7 +103,9 @@ def main():
 
     # Seed all the random generators first: the same random seed gives the same results
     set_random_seed(seed=args.random_seed)
-    output_dir = os.path.join(args.output_dir, f"random_seed_{args.random_seed}")
+    output_dir = os.path.join(
+        args.output_dir, args.generator, f"random_seed_{args.random_seed}"
+    )
     os.makedirs(output_dir, exist_ok=True)
 
     # 1. Seed pool
@@ -100,19 +116,28 @@ def main():
     )
     print(statistics)
 
-    # 2. Random generator
+    # 2. Test generator
     fitness = ModelConfidenceFitness(model=model, reference_class=args.digit)
-    generator = RandomImageGenerator(
-        tensor_image_seeds=tensor_image_seeds,
-        fitness=fitness,
-        num_seeds_to_select=args.num_seeds,
-        max_num_of_mutations_per_seed=args.max_mutations,
-    )
+    if args.generator == "random":
+        generator = RandomImageGenerator(
+            tensor_image_seeds=tensor_image_seeds,
+            fitness=fitness,
+            num_seeds_to_select=args.num_seeds,
+            max_num_of_mutations_per_seed=args.max_mutations,
+        )
+    else:
+        generator = OnePlusOneImageGenerator(
+            tensor_image_seeds=tensor_image_seeds,
+            fitness=fitness,
+            num_seeds_to_select=args.num_seeds,
+            max_num_of_mutations_per_seed=args.max_mutations,
+            num_neighbors=args.num_neighbors,
+        )
     misclassifications = generator.generate(num_fitness_evaluations=args.budget)
 
     # 3. Report and plots
     print(
-        f"Misclassifications: {len(misclassifications)} "
+        f"Misclassifications ({args.generator}): {len(misclassifications)} "
         f"(budget {args.budget}, {args.num_seeds} seeds, max {args.max_mutations} mutations)"
     )
     results = []

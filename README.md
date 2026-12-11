@@ -52,7 +52,7 @@ The sections follow the macro-requirements of the project.
 
 ## 3.1 Seed pool
 
-The command `python main.py` (see section 3.4) builds the seed pool first and shows these counts.
+The command `python main.py` (see section 3.6) builds the seed pool first and shows these counts.
 
 Selected class: `9`.
 
@@ -68,13 +68,13 @@ Selected class: `9`.
 `Individual.mutate` (`tig/representation/individual.py`) changes the svg representation, not the pixels.
 It copies the svg, so the parent individual does not change.
 It selects one random point of the path (a control point or the end point of a Bézier curve, or the end point of a line) and moves it along x or y.
-The offset is uniform in `[-MUTATION_EXTENT, +MUTATION_EXTENT]` (default `1.0` pixel), and the point stays inside the 28x28 image.
+The offset is uniform in `[-MUTATION_EXTENT, +MUTATION_EXTENT]` (default `2.0` pixels), and the point stays inside the 28x28 image.
 Thus, one mutation gives a small and smooth change of the stroke.
 The global random generator selects the point, the axis, and the offset, so the same random seed gives the same mutation.
 
 The figure shows the first test image with label `9` (random seed `0`): the original image, the converted image (png-svg-png), and the image after 1, 5, 10, 25, and 50 successive mutations.
 "px changed" counts the pixels that differ from the converted image by more than `0.05`.
-The classifier still predicts `9` after 50 mutations.
+The classifier still predicts `9` after 50 mutations (85 pixels changed).
 
 ![Mutation steps](results/mutation/digit_9_index_0_mutation_steps.png)
 
@@ -99,62 +99,80 @@ We did not choose it because our individuals are svg representations and not lat
 
 `ImageGenerator.select_seeds` selects `num_seeds_to_select` different seeds at random with the global random generator, so all generators start from the same seeds.
 
-`RandomImageGenerator.generate` (`tig/generation/random_image_generator.py`) does these steps until the budget (number of fitness evaluations) ends:
+`RandomImageGenerator.generate` (`tig/generation/random_image_generator.py`) keeps a current image for each selected seed (at the start, the seed itself).
+Until the budget (number of fitness evaluations) ends, it does these steps:
 
 1. It selects one of the selected seeds at random.
-2. It applies a random number of mutations, from 1 to `max_num_of_mutations_per_seed`, to the seed.
-3. It evaluates the mutated image once. If the prediction is not the reference class, it keeps the image as a misclassification.
+2. It mutates the current image of that seed once and evaluates it (one fitness evaluation).
+3. If the prediction is not the reference class, it keeps the image as a misclassification and restarts from the seed.
+   Otherwise, the mutated image becomes the current image, also if its fitness is worse.
 
-Each step starts again from the seed, and the fitness never decides the next step (unguided search).
+After `max_num_of_mutations_per_seed` mutations without a misclassification, it restarts from the seed, so the image does not drift too far.
+The fitness never decides the next step (unguided search).
 The seeds are not evaluated, because the seed pool guarantees that the model classifies them correctly.
+A seed can give more than one misclassification, because the generator selects a seed at random at each step.
 
-Results with random seed `0`, budget `200`, and `20` selected seeds (top row: seed, bottom row: misclassification):
+Each mutation costs one fitness evaluation, as in hill climbing.
+Thus, the only difference between the two generators is that hill climbing uses the fitness to keep or discard each mutation.
+A first version applied up to 50 mutations before each evaluation: it got 50 mutations for one evaluation, and it found more misclassifications than hill climbing only because of this.
 
-| Max mutations per step | Misclassifications | Seeds (predicted class) |
-|---|---|---|
-| 50 | 2 | 932 (8) twice |
-| 200 | 10 | 932 (8) 4 times, 681 (7) twice, 558 (3), 458 (7), 685 (7), 880 (7) |
+Misclassifications with the default configuration (random seed `0`), top row: seed, bottom row: misclassification:
 
-![Random generator, max 50 mutations](results/random_generator/max_mutations_50.png)
+![Random generator, random seed 0](results/random_generator/random_seed_0.png)
 
-![Random generator, max 200 mutations](results/random_generator/max_mutations_200.png)
+## 3.5 Hill climbing
 
-With 50 mutations, the misclassifications come from seed 932, which already looks like an 8.
-With 200 mutations, the generator finds more misclassifications from more seeds, but some images (e.g., from seeds 458 and 681) are distorted and may not be valid.
-Two runs with the same random seed give the same misclassifications.
+`OnePlusOneImageGenerator.generate` (`tig/generation/one_plus_one_image_generator.py`) takes the selected seeds one after the other, and starts again from the first one if there is budget left.
+For each seed, it does these steps:
 
-### Run the random generator
+1. It evaluates the seed. The evaluation counts towards the budget.
+2. It mutates the current image `num_neighbors` times and evaluates each neighbor.
+3. If the best neighbor has a lower fitness than the current image, the best neighbor becomes the current image.
+   Otherwise, the search is in a local optimum and goes to the next seed.
+4. If the current image is misclassified, it keeps it and goes to the next seed.
+   Otherwise, it repeats from step 2, at most `max_num_of_mutations_per_seed` times.
+
+The generator keeps only the mutations that lower the fitness, so the image moves step by step towards the decision boundary (see section 3.3).
+It stops at the first misclassification, so the image stays close to the decision boundary and is more likely to be valid.
+Going to the next seed after a misclassification or a local optimum explores more seeds, so the misclassifications are more diverse.
+
+Misclassifications with the default configuration (random seed `0`), top row: seed, bottom row: misclassification:
+
+![Hill climbing, random seed 0](results/hill_climbing/random_seed_0.png)
+
+All the 13 misclassifications come from different seeds, and most of them still look like a `9`.
+
+## 3.6 Run the generators
 
 ```bash
-python main.py
+python main.py --generator random
+python main.py --generator hill
 ```
 
-The command builds the seed pool of class `9`, runs the random generator, and shows the number of misclassifications.
-It saves these files in the directory `results/main/random_seed_0`:
+The command builds the seed pool of class `9`, runs the generator, and shows the number of misclassifications.
+It saves these files in the directory `results/main/<generator>/random_seed_0`:
 
 - `misclassification_<n>_seed_<seed>_predicted_<class>.png`: the seed and the misclassification side by side, with the expected and the predicted class.
 - `misclassification_<n>_seed_<seed>_predicted_<class>.svg`: the svg representation of the misclassification.
 - `results.json`: the configuration, the seed pool counts, the selected seeds, and the seed, predicted class, and fitness of each misclassification.
 
-The default configuration is: budget `500`, `20` seeds, at most `50` mutations per step, random seed `0`.
-To change it, use `--budget`, `--num-seeds`, `--max-mutations`, `--random-seed`, and `--digit`.
+The default configuration is: budget `1000`, `20` seeds, at most `50` mutations from a seed, `5` neighbors (hill climbing), mutation extent `2.0` pixels, random seed `0`.
+To change it, use `--budget`, `--num-seeds`, `--max-mutations`, `--num-neighbors`, `--random-seed`, and `--digit`.
 To see all the options, use `python main.py --help`.
+Two runs with the same configuration and random seed give the same misclassifications.
 
-We chose the defaults from these runs (number of misclassifications for random seeds `0` to `4`):
+Number of misclassifications with the default configuration, for random seeds `0` to `4`:
 
-| Budget | Max mutations | Misclassifications |
+| Generator | Misclassifications | Average |
 |---|---|---|
-| 200 | 50 | 2, 0, 0, 2, 1 |
-| 500 | 50 | 5, 8, 3, 5, 5 |
-| 500 | 100 | 9, 11, 12, 11, 9 |
-| 1000 | 50 | 8, 12, 4, 7, 11 |
-| 1000 | 100 | 22, 18, 25, 26, 26 |
+| Random | 2, 2, 5, 4, 5 | 3.6 |
+| Hill climbing | 13, 7, 7, 12, 10 | 9.8 |
 
-A budget of `200` does not always find a misclassification.
-A budget of `500` with at most `50` mutations finds at least one misclassification with every random seed, and the mutations stay small, so the misclassifications are more likely to be valid.
-With the default configuration, the command finds 5 misclassifications, all from seed 932 (predicted `8`).
+We chose the defaults from these runs (budget `500` and `1000`, mutation extent `1.0` and `2.0` pixels).
+With a mutation extent of `1.0` pixel, the random generator often finds no misclassification (e.g., 0, 0, 0, 0, 1 with budget `500`).
+With `2.0` pixels and budget `1000`, both generators find at least one misclassification with every random seed, and hill climbing finds more.
 
-## 3.5 Demo of the conversion png-svg-png
+## 3.7 Demo of the conversion png-svg-png
 
 The script `main_demo.py` shows some examples on how to use the code.
 It does these steps for one image of the MNIST test set:
