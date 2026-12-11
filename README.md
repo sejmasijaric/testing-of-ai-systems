@@ -266,47 +266,19 @@ Hill climbing finds more misclassifications because it keeps only the mutations 
 Its misclassifications are more diverse because they come from more seeds.
 Random has a higher valid rate: it finds misclassifications mostly from seeds close to the decision boundary, which need few changes, while hill climbing changes each image until the prediction changes.
 
-## 3.10 Demo of the conversion png-svg-png
+## 3.10 Commands
 
-The script `main_demo.py` shows some examples on how to use the code.
-It does these steps for one image of the MNIST test set:
+| Goal | Command |
+|---|---|
+| Seed pool, random generator, plots, coverage, validity | `python main.py --generator random` |
+| The same with hill climbing | `python main.py --generator hill` |
+| Another run (same configuration, different misclassifications) | `python main.py --generator hill --random-seed 1` |
+| Other settings | `python main.py --generator hill --budget 1000 --max-mutations 50 --num-neighbors 10` |
+| Comparison of the generators over 10 runs | `python compare.py` |
+| Repeat a recorded comparison | `python compare.py --random-seeds <seeds>` |
+| Figures of the README | `python make_figures.py` |
 
-1. It converts the image to an svg representation (png-svg), and then converts the svg representation to an image again (svg-png).
-2. It gets the prediction of the classifier `models/mnist.pt` for the original image and for the converted image.
-3. It uses the VAE `models/vae_mnist.pt` to reconstruct the original image and the converted image.
-
-Run this command:
-
-```bash
-python main_demo.py
-```
-
-The command uses the second test image with label `5` (index `1`).
-If the MNIST dataset is not in the directory `data`, the command downloads it.
-The command shows the label and the two predictions.
-It saves these files in the directory `results/demo`:
-
-- `digit_5_index_1_original.png`: the original image.
-- `digit_5_index_1.svg`: the svg representation of the image (png-svg).
-- `digit_5_index_1_rasterized.png`: the rasterized svg representation, i.e., the converted image (svg-png).
-- `digit_5_index_1_vae.png`: four images. 
-  The top row shows the original image and its VAE reconstruction. 
-  The bottom row shows the converted image and its VAE reconstruction.
-
-To select a different image, use `--digit` and `--index`.
-For example, this command uses the fourth test image with label `7`:
-
-```bash
-python main_demo.py --digit 7 --index 3
-```
-
-The VAE samples the latent vector. 
-Thus, the reconstruction is random. 
-The command sets the random seed to `0`. 
-Thus, two executions with the same arguments give the same reconstruction. 
-To change the random seed, use `--random-seed`.
-To change the directory of the files, use `--output-dir`.
-To see all the options, use `python main_demo.py --help`.
+`python main.py --help` and `python compare.py --help` show all the options.
 
 # 4. Project structure
 
@@ -329,12 +301,9 @@ The scripts in the project folder:
 | `main.py` | One run of a generator: seed pool, generation, diversity, validity, plots (section 3.6). |
 | `compare.py` | Comparison of the generators over several runs (section 3.9). |
 | `make_figures.py` | Figures of the README (sections 3.2 to 3.7). |
-| `main_demo.py` | Demo of the conversion png-svg-png (section 3.10). |
+| `main_demo.py` | Demo of the conversion png-svg-png (from the template). |
 
 The functions and the methods that you must implement raise `NotImplementedError`.
 Their docstrings tell what they should do.
 Do not change the names, the parameters, nor the content of the functions, methods, and classes that exist.
 You can add new functions, methods, classes, and files.
-
-A "seed" is an input image that a generator starts from.
-A "random seed" is the value that initializes the random generators.
